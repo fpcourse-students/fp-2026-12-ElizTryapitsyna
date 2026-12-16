@@ -25,7 +25,7 @@ checkpoint = do
   modify (+ 10)
 
 prediction :: (Either String (), Int)
-prediction = todo "prediction"
+prediction = (Left "stop", 2)
 
 
 -- 1.2. Сумма дерева с ограничением.
@@ -51,14 +51,27 @@ data TooBigTreeError = TooBigTreeError
 data Tree a = Leaf | Node (Tree a) a (Tree a)
   deriving (Eq, Show)
 
-sumTree :: Monad m => Int -> Tree Integer -> m Integer
-sumTree = todo "sumTree"
+sumTree :: (Monad m, MonadState Int m, MonadError TooBigTreeError m) => Int -> Tree Integer -> m Integer
+sumTree limit tree = 
+  do
+    visit
+    case tree of 
+      Leaf -> pure 0
+      Node left x right -> do 
+        leftSum <- sumTree limit left
+        rightSum <- sumTree limit right
+        return (leftSum + rightSum + x)
+  where 
+    visit = do
+      modify (+ 1)
+      counter <- get
+      when (counter > limit) (throwError TooBigTreeError)
 
 sumTreeDelimited :: Int -> Tree Integer -> (Either TooBigTreeError Integer, Int)
 sumTreeDelimited limit tree = run (sumTree limit tree)
   where
     run :: ExceptT TooBigTreeError (State Int) a -> (Either TooBigTreeError a, Int)
-    run = todo "запуск обхода"
+    run action = runState (runExceptT action) 0
 
 
 -- 1.3. Слой ошибок.
