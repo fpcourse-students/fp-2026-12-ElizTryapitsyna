@@ -8,7 +8,6 @@ import Control.Monad.Except
 import Control.Monad.State.Strict
 import Control.Monad.Trans.Class
 import Data.Functor.Identity
-import MetaUtils (todo, todoImpl)
 import System.Environment (getArgs)
 import Text.Read (readMaybe)
 
@@ -96,13 +95,22 @@ instance Monad m => Applicative (EitherT e m) where
   (<*>) = ap
 
 instance Monad m => Monad (EitherT e m) where
-  (>>=) = todo "EitherT.>>="
+  EitherT action >>= next = EitherT do
+    result <- action
+    case result of
+      Left err -> pure (Left err)
+      Right value -> runEitherT (next value)
 
-todoImpl ''MonadTrans ''EitherT
+instance MonadTrans (EitherT e) where
+  lift action = EitherT (Right <$> action)
 
 instance Monad m => MonadError e (EitherT e m) where
-  throwError = todo "throwError"
-  catchError = todo "catchError"
+  throwError err = EitherT (pure (Left err))
+  catchError (EitherT action) handler = EitherT do
+    result <- action
+    case result of
+      Left err -> runEitherT (handler err)
+      Right value -> pure (Right value)
 
 
 -- 1.4. Калькулятор.
@@ -120,9 +128,10 @@ instance Monad m => MonadError e (EitherT e m) where
 
 mainCalc :: IO (Either String Int)
 mainCalc = runEitherT do
-  args <- todo "чтение аргументов" getArgs
+  args <- lift getArgs
   (n, divisors) <- readOperands args
-  todo "деление и обработка ошибки" n divisors
+  catchError (foldM safeDiv n divisors) $ \err ->
+    throwError ("Eval error: " <> err)
 
 readOperands :: MonadError String m => [String] -> m (Int, [Int])
 readOperands = \case
